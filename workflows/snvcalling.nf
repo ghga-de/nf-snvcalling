@@ -175,6 +175,8 @@ include { OUTPUT_STANDARD_VCF } from '../subworkflows/local/output_standard_vcf'
 //
 include { MULTIQC                     } from '../modules/nf-core/modules/multiqc/main'
 include { CUSTOM_DUMPSOFTWAREVERSIONS } from '../modules/nf-core/modules/custom/dumpsoftwareversions/main'
+include { BCFTOOLS_STATS as BCFTOOLS_STATS_RAW   } from '../modules/nf-core/modules/bcftools/stats/main'
+include { BCFTOOLS_STATS as BCFTOOLS_STATS_FINAL } from '../modules/nf-core/modules/bcftools/stats/main'
 
 //
 // MODULE: Local Modules
@@ -198,6 +200,8 @@ workflow SNVCALLING {
     ch_versions = Channel.empty()
     ch_logs     = Channel.empty()
     ch_stdvcf   = Channel.empty()
+    ch_final_vcf = Channel.empty()
+    ch_qc_json  = Channel.empty()
     
     // Check mandatory parameters
     if (params.input) { ch_input = file(params.input) } else { exit 1, 'Input samplesheet not specified!' }
@@ -305,6 +309,7 @@ workflow SNVCALLING {
             )
             ch_versions = ch_versions.mix(FILTER_SNVS.out.versions)
             ch_stdvcf  = ch_stdvcf.mix(FILTER_SNVS.out.convert_snvs)
+            ch_qc_json   = FILTER_SNVS.out.qc_json
         }
         else{
             println "Skipping SNV filtering"
@@ -323,7 +328,30 @@ workflow SNVCALLING {
             config
         )
         ch_versions = ch_versions.mix(OUTPUT_STANDARD_VCF.out.versions)
+
+        // final output: the standardised VCF of the somatic high-confidence SNVs
+        ch_final_vcf = OUTPUT_STANDARD_VCF.out.vcf
+            .filter{ meta, vcf -> vcf.name.contains('_somatic_snvs_conf_') }
     }   
+
+    if (!params.skip_multiqc){
+        //
+        // MODULE: BCFTOOLS_STATS (nf-core), for the MultiQC report
+        //
+        // raw calls
+        BCFTOOLS_STATS_RAW(
+            MPILEUP_SNV_CALL.out.vcf_ch,
+            [[],[]], [[],[]], [[],[]], [[],[]], [[],[]]
+        )
+        ch_versions = ch_versions.mix(BCFTOOLS_STATS_RAW.out.versions)
+
+        // final somatic high-confidence SNVs (standardised VCF)
+        BCFTOOLS_STATS_FINAL(
+            ch_final_vcf.map{ meta, vcf -> [meta, vcf, []] },
+            [[],[]], [[],[]], [[],[]], [[],[]], [[],[]]
+        )
+        ch_versions = ch_versions.mix(BCFTOOLS_STATS_FINAL.out.versions)
+    }
 
     CUSTOM_DUMPSOFTWAREVERSIONS (
         ch_versions.unique().collectFile(name: 'collated_versions.yml')
@@ -341,6 +369,15 @@ workflow SNVCALLING {
         ch_multiqc_files = ch_multiqc_files.mix(ch_multiqc_custom_config.collect().ifEmpty([]))
         ch_multiqc_files = ch_multiqc_files.mix(ch_workflow_summary.collectFile(name: 'workflow_summary_mqc.yaml'))
         ch_multiqc_files = ch_multiqc_files.mix(CUSTOM_DUMPSOFTWAREVERSIONS.out.mqc_yml.collect())
+        ch_multiqc_files = ch_multiqc_files.mix(BCFTOOLS_STATS_RAW.out.stats.map{ meta, stats -> stats })
+        ch_multiqc_files = ch_multiqc_files.mix(BCFTOOLS_STATS_FINAL.out.stats.map{ meta, stats -> stats })
+
+        // SNV QC values (<sample>_QC_values.json from JSON_REPORT) as one table, one row per sample
+        ch_multiqc_files = ch_multiqc_files.mix(
+            ch_qc_json
+                .map{ meta, json -> WorkflowSnvcalling.qcValuesRow(meta.id, json) }
+                .collectFile(name: 'snv_qc_mqc.tsv', seed: WorkflowSnvcalling.qcValuesHeader(), newLine: true, sort: true)
+        )
 
         MULTIQC (
             ch_multiqc_files.collect()

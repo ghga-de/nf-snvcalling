@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### `Added`
 
+- MultiQC report shows the SNV QC values (`<sample>_QC_values.json`) as a table and bcftools stats per sample of the raw calls and of the final somatic high-confidence SNVs (standardised VCF) with the nf-core module `bcftools/stats`, stats files in `multiqc/bcftools_stats/`; `report_json` is now on in the test profile [#52](https://github.com/ghga-de/nf-snvcalling/issues/52)
 - nf-test pipeline test (`tests/main.nf.test`) on the test BAMs with snapshots of the stable outputs (published files, variants of every VCF), one for CI and one for the DKFZ cluster; CI runs it instead of a plain `nextflow run` [#42](https://github.com/ghga-de/nf-snvcalling/issues/42)
 
 ### `Fixed`

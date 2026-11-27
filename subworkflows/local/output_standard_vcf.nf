@@ -43,5 +43,6 @@ workflow OUTPUT_STANDARD_VCF {
     versions = versions.mix(BCFTOOLS_SORT.out.versions)
 
     emit:
+    vcf = BCFTOOLS_SORT.out.vcf     // channel: [val(meta), std.sorted.vcf.gz]
     versions
 }
