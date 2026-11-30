@@ -13,6 +13,10 @@
           "branch": "master",
           "git_sha": "e745e167c1020928ef20ea1397b6b4d230681b4d"
         },
+        "nf-core/bcftools/stats": {
+          "branch": "master",
+          "git_sha": "f17049e03697726ace7499d2fe342f892594f6f3"
+        },
         "nf-core/bcftools/mpileup": {
           "branch": "master",
           "git_sha": "bb14352a3a16391c76ee955c424ca4977e8174c5"
