@@ -85,7 +85,12 @@ while(!eof($FH)){
 			$DBSBP = $col{"DBSNP"};
 			$KG = $col{"1K_GENOMES"};
 			$CONFIDENCE = $col{"CONFIDENCE"};
-			$CLASSIFICATION = $col{"RECLASSIFICATION"};
+			# classification as in the original workflow: ANNOTATION_control when there is a control,
+			# else RECLASSIFICATION. RECLASSIFICATION turns somatic SNVs that are in dbSNP into
+			# "SNP_support_germline", so using it with a control dropped exactly the dbSNP SNVs
+			$CLASSIFICATION = defined $col{"ANNOTATION_control"} ? $col{"ANNOTATION_control"} : $col{"RECLASSIFICATION"};
+			die "No ANNOTATION_control or RECLASSIFICATION column in $file\n" unless defined $CLASSIFICATION;
+			die "No CONFIDENCE column in $file\n" unless defined $CONFIDENCE;
 		}
 	}
 	else{
