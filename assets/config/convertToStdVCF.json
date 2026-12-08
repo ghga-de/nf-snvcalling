@@ -688,6 +688,12 @@
       "description": "Details of non-synonymous variation's impact on protein",
       "new_info_id": "ANNOVARTR"
     },
+    "VEP_TRANSCRIPTS": {
+      "number": ".",
+      "type": "String",
+      "description": "VEP transcripts: GENE@consequence(transcript:gene_part:hgvsc:hgvsp:canonical:biotype:impact:spliceAI:cadd_phred~...), impact HM_IMP = HIGH or MODERATE",
+      "new_info_id": "VEPTR"
+    },
     "SEGDUP": {
       "number": ".",
       "type": "String",

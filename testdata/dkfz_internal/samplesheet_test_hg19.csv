@@ -1,0 +1,3 @@
+sample,tumor,tumor_index,control,control_index
+test_hg19,https://raw.githubusercontent.com/kubranarci/benchmark_datasets/main/Somatic_BAM/NA06985_T.bam,https://raw.githubusercontent.com/kubranarci/benchmark_datasets/main/Somatic_BAM/NA06985_T.bam.bai,https://raw.githubusercontent.com/kubranarci/benchmark_datasets/main/Somatic_BAM/NA06985_N.bam,https://raw.githubusercontent.com/kubranarci/benchmark_datasets/main/Somatic_BAM/NA06985_N.bam.bai
+test2_hg19,https://raw.githubusercontent.com/kubranarci/benchmark_datasets/main/Somatic_BAM/NA06985_T.bam,https://raw.githubusercontent.com/kubranarci/benchmark_datasets/main/Somatic_BAM/NA06985_T.bam.bai,,

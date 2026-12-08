@@ -85,6 +85,7 @@ while($i < @header)
 	if($header[$i] eq "RECLASSIFICATION"){$col{"RECLASSIFICATION"} = $i; print "RECLASSIFICATION in column ", $i+1,"\n";}
 	if($header[$i] eq "ANNOTATION_control"){$col{"ANNOTATION_control"} = $i; print "ANNOTATION_control in column ", $i+1,"\n";}
 	if($header[$i] eq "CONFIDENCE"){$col{"CONFIDENCE"} = $i; print "CONFIDENCE in column ", $i+1,"\n";}
+	if($header[$i] eq "VEP_TRANSCRIPTS"){$col{"VEP_TRANSCRIPTS"} = $i; print "VEP_TRANSCRIPTS in column ", $i+1,"\n";}
 	$i++;
 }
 
@@ -105,20 +106,24 @@ while (<$in_fh>) {
 	next if($_ =~ /^#/);
 	my @line = split("\t", $_);
 	next if($line[$col{"CONFIDENCE"}] < $minconf);
+	# ANNOVAR and/or VEP columns: missing ones (annotation_tool vep or annovar only) are empty
+	my $annovar = defined $col{"ANNOVAR_FUNCTION"} && defined $line[$col{"ANNOVAR_FUNCTION"}] ? $line[$col{"ANNOVAR_FUNCTION"}] : "";
+	my $exonic  = defined $col{"EXONIC_CLASSIFICATION"} && defined $line[$col{"EXONIC_CLASSIFICATION"}] ? $line[$col{"EXONIC_CLASSIFICATION"}] : "";
+	my $vep     = defined $col{"VEP_TRANSCRIPTS"} && defined $line[$col{"VEP_TRANSCRIPTS"}] ? $line[$col{"VEP_TRANSCRIPTS"}] : "";
 	if((($control_exist && $line[$col{"ANNOTATION_control"}] eq "somatic") || (!$control_exist && $line[$col{"RECLASSIFICATION"}] =~ "somatic")) && $line[$col{"RECLASSIFICATION"}] !~ /lowCov_SNP_support_germline/){
 	    print SOM $_, "\n";
 	}
-	if((($control_exist && $line[$col{"ANNOTATION_control"}] eq "somatic") || (!$control_exist && $line[$col{"RECLASSIFICATION"}] =~ "somatic")) && $line[$col{"RECLASSIFICATION"}] !~ /lowCov_SNP_support_germline/ && $line[$col{"ANNOVAR_FUNCTION"}] !~ /ncRNA/ && ($line[$col{"EXONIC_CLASSIFICATION"}] =~ /nonsynonymous/ || $line[$col{"EXONIC_CLASSIFICATION"}] =~ /stopgain/ ||$line[$col{"EXONIC_CLASSIFICATION"}] =~ /stoploss/ || $line[$col{"ANNOVAR_FUNCTION"}] =~ /splicing/)){
+	if((($control_exist && $line[$col{"ANNOTATION_control"}] eq "somatic") || (!$control_exist && $line[$col{"RECLASSIFICATION"}] =~ "somatic")) && $line[$col{"RECLASSIFICATION"}] !~ /lowCov_SNP_support_germline/ && $annovar !~ /ncRNA/ && ($exonic =~ /nonsynonymous/ || $exonic =~ /stopgain/ || $exonic =~ /stoploss/ || $annovar =~ /splicing/ || $vep =~ /:HM_IMP/)){
 		print COD $_, "\n";
 	}
-	if($extractNcRNA == 1 && (($control_exist && $line[$col{"ANNOTATION_control"}] eq "somatic") || (!$control_exist && $line[$col{"RECLASSIFICATION"}] =~ "somatic")) && $line[$col{"RECLASSIFICATION"}] !~ /lowCov_SNP_support_germline/ && ($line[$col{"ANNOVAR_FUNCTION"}] =~ /ncRNA_exonic/ || $line[$col{"ANNOVAR_FUNCTION"}] =~ /ncRNA_splicing/)){
+	if($extractNcRNA == 1 && (($control_exist && $line[$col{"ANNOTATION_control"}] eq "somatic") || (!$control_exist && $line[$col{"RECLASSIFICATION"}] =~ "somatic")) && $line[$col{"RECLASSIFICATION"}] !~ /lowCov_SNP_support_germline/ && ($annovar =~ /ncRNA_exonic/ || $annovar =~ /ncRNA_splicing/)){
 		print NCRNA $_, "\n";
 	}
-	if($extractsyn == 1 && (($control_exist && $line[$col{"ANNOTATION_control"}] eq "somatic") || (!$control_exist && $line[$col{"RECLASSIFICATION"}] =~ "somatic")) && $line[$col{"RECLASSIFICATION"}] !~ /lowCov_SNP_support_germline/ && ($line[$col{"EXONIC_CLASSIFICATION"}] =~ /^synonymous/ )){
+	if($extractsyn == 1 && (($control_exist && $line[$col{"ANNOTATION_control"}] eq "somatic") || (!$control_exist && $line[$col{"RECLASSIFICATION"}] =~ "somatic")) && $line[$col{"RECLASSIFICATION"}] !~ /lowCov_SNP_support_germline/ && ($exonic =~ /^synonymous/ )){
 		print SYN $_, "\n";
 	}
 
-	if((($control_exist && $line[$col{"ANNOTATION_control"}] eq "germline") || (!$control_exist && $line[$col{"RECLASSIFICATION"}] =~ "SNP_support_germline")) && $line[$col{"ANNOVAR_FUNCTION"}] !~ /ncRNA/ && ($line[$col{"EXONIC_CLASSIFICATION"}] =~ /nonsynonymous/ || $line[$col{"EXONIC_CLASSIFICATION"}] =~ /stopgain/ ||$line[$col{"EXONIC_CLASSIFICATION"}]  =~ /stoploss/ || $line[$col{"ANNOVAR_FUNCTION"}] =~ /splicing/)){
+	if((($control_exist && $line[$col{"ANNOTATION_control"}] eq "germline") || (!$control_exist && $line[$col{"RECLASSIFICATION"}] =~ "SNP_support_germline")) && $annovar !~ /ncRNA/ && ($exonic =~ /nonsynonymous/ || $exonic =~ /stopgain/ || $exonic =~ /stoploss/ || $annovar =~ /splicing/ || $vep =~ /:HM_IMP/)){
 		print GER $_, "\n";
 	}
 }

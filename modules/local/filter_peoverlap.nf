@@ -30,6 +30,9 @@ process FILTER_PEOVERLAP {
     def args2      = task.ext.args2 ?: ''
     def prefix     = task.ext.prefix ?: "${meta.id}"
     def controlflag   = meta.iscontrol == 1 ? "" : "--nocontrol "
+    // VEP annotations (CSQ) are summarised into the VEP_TRANSCRIPTS column, as in the Roddy workflow:
+    // here when this is the last confidence annotation (no artifact filter), otherwise in FLAG_BIAS round 2
+    def parse_vep     = (params.annotation_tool.contains("vep") && !params.runArtifactFilter) ? "| parse_VEP_annotations.py" : ""
     def confoptions = ( params.genome ? (params.genome == 'hg38' || params.genome == 'GRCh38') : params.fasta.contains('38')) ? "${params.confidenceoptions} --refgenome GRCh38 ftp://ftp.sanger.ac.uk/pub/cancer/dockstore/human/GRCh38_hla_decoy_ebv/core_ref_GRCh38_hla_decoy_ebv.tar.gz" : "${params.confidenceoptions}"
 
     """
@@ -53,7 +56,7 @@ process FILTER_PEOVERLAP {
                 --localControl_WGS_maxMAF=${params.crit_localcontrol_maxmaf} \\
                 --localControl_WES_maxMAF=${params.crit_localcontrol_maxmaf} \\
                 --1000genome_maxMAF=${params.crit_1kgenomes_maxmaf} \\
-                -f ${prefix}_somatic_snvs_for_bias.vcf > ${prefix}_peoverlap.vcf
+                -f ${prefix}_somatic_snvs_for_bias.vcf $parse_vep > ${prefix}_peoverlap.vcf
 
     NRSOMSNV=`grep -v "^#" ${prefix}_somatic_snvs_for_bias.vcf | wc -l`
     echo -e "SOMATIC_SNVS_UNFILTERED\\t"\$NRSOMSNV>snvs_${prefix}_QC_values.tsv

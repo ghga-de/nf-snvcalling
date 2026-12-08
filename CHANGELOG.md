@@ -3,6 +3,12 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v2.0.6dev
+
+### `Added`
+
+- VEP annotation as in the Roddy SNVCallingWorkflow: VEP 110.1 (official Ensembl image `ensemblorg/ensembl-vep:release_110.1`, which has the plugins) annotates the raw VCF before the other annotations, `--annotation_tool annovar,vep` runs both, the last confidence annotation adds the `VEP_TRANSCRIPTS` column (`parse_VEP_annotations.py`) and the functional SNVs also use VEP `HIGH`/`MODERATE` impact; SpliceAI and CADD plugins are optional (`--vep_spliceai_snv`, `--vep_spliceai_indel`, `--vep_cadd_snv`); DKFZ profiles: VEP cache `/omics/odcf/reference_data/by-tool/vep`, hg37 runs ANNOVAR and VEP with the Roddy SpliceAI/CADD files and uses the hg19 TP53 test BAMs (hg38: VEP without plugins); the standardised VCF has `VEPTR` and keeps `CSQ` with the Format of the VEP run (values with `=` were dropped, `=` is now written as `%3D`) [#72](https://github.com/ghga-de/nf-snvcalling/issues/72)
+
 ## v2.0.5
 
 ### `Added`
