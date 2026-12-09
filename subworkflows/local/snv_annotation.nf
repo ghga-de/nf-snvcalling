@@ -22,6 +22,7 @@ include { PLOT_BASESCORE_BIAS as PLOT_BASESCORE_BIAS_1 } from '../../modules/loc
 include { PLOT_BASESCORE_BIAS as PLOT_BASESCORE_BIAS_2 } from '../../modules/local/plot_basescore_bias.nf' addParams( options: params.options )
 include { ENSEMBLVEP_VEP         } from '../../modules/nf-core/modules/ensemblvep/vep/main'       addParams( options: params.options )
 include { ENSEMBLVEP_DOWNLOAD    } from '../../modules/nf-core/modules/ensemblvep/download/main'  addParams( options: params.options )
+include { TABIX_BGZIPTABIX as TABIX_VEP } from '../../modules/nf-core/modules/tabix/bgziptabix/main' addParams( options: params.options )
 
 
 workflow SNV_ANNOTATION {
@@ -57,6 +58,9 @@ workflow SNV_ANNOTATION {
     chr_prefix       // val channel: [prefix]
     annodb           // path: annovar db
     vep_cache        // path: vep cache
+    vep_spliceai_snv   // channel: [file,index] or [[],[]]
+    vep_spliceai_indel // channel: [file,index] or [[],[]]
+    vep_cadd_snv       // channel: [file,index] or [[],[]]
 
     main:
 
@@ -64,13 +68,40 @@ workflow SNV_ANNOTATION {
     logs     = Channel.empty()
     plots_ch = Channel.empty() 
 
+    // annotation_tool: "annovar", "vep" or both ("annovar,vep").
+    // As in the Roddy SNVCallingWorkflow, VEP annotates the raw VCF first (CSQ in INFO); the
+    // other annotations are added to the VEP-annotated VCF, and ANNOVAR runs afterwards if requested.
+    input_ch = vcf_ch
+    if (params.annotation_tool.contains("vep")){
+        if(params.download_cache && !params.vep_cache){
+            ENSEMBLVEP_DOWNLOAD(
+                vcf_ch.map{ it -> tuple( it[0], it[1])}
+                )
+            versions  = versions.mix(ENSEMBLVEP_DOWNLOAD.out.versions)
+            vep_cache = ENSEMBLVEP_DOWNLOAD.out.cache
+        }
+        //
+        // MODULE: ENSEMBLVEP_VEP
+        //
+        ENSEMBLVEP_VEP(
+            vcf_ch,
+            vep_cache,
+            ref,
+            vep_spliceai_snv,
+            vep_spliceai_indel,
+            vep_cadd_snv
+        )
+        versions = versions.mix(ENSEMBLVEP_VEP.out.versions)
+        input_ch = ENSEMBLVEP_VEP.out.vcf
+    }
+
     //
     // MODULE: ANNOTATE_VCF
     //
     // RUN annotate_vcf.pl: Uses various databases (all mandatory exept recurrance) to annotate variants
     
     ANNOTATE_VCF (
-        vcf_ch, 
+        input_ch,
         kgenome,
         dbsnpsnv,
         localcontrolwgs,
@@ -101,21 +132,12 @@ workflow SNV_ANNOTATION {
         annotated_vcf = ANNOVAR.out.vcf
     }
     else{
-        if(params.download_cache){
-            ENSEMBLVEP_DOWNLOAD(
-                anno_ch.map{ it -> tuple( it[0], it[1])}
-                )
-            versions  = versions.mix(ENSEMBLVEP_DOWNLOAD.out.versions)
-            vep_cache = ENSEMBLVEP_DOWNLOAD.out.cache
-        }
-        
-        ENSEMBLVEP_VEP(
-            ANNOTATE_VCF.out.unziped_vcf,
-            vep_cache,
-            ref
+        // VEP only: the annotated VCF goes on without ANNOVAR
+        TABIX_VEP(
+            ANNOTATE_VCF.out.unziped_vcf
         )
-        versions      = versions.mix(ENSEMBLVEP_VEP.out.versions)
-        annotated_vcf = ENSEMBLVEP_VEP.out.vcf
+        versions      = versions.mix(TABIX_VEP.out.versions)
+        annotated_vcf = TABIX_VEP.out.gz_tbi
     }
 
     //

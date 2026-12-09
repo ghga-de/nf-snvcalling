@@ -19,7 +19,7 @@ Main Swiches:
 - --runplots: Generate extra rainfall and MAF plots.
 - --runpurest: Run purityReloaded script.
 - --skip_multiqc: Skip MultiQC.
-- --annotation_tool: Select either "annovar" or "vep"
+- --annotation_tool: "annovar", "vep" or both "annovar,vep"
 
 Reference Files:
 
@@ -70,10 +70,21 @@ curl -O https://ftp.ensembl.org/pub/release-110/variation/indexed_vep_cache/homo
 tar xzf homo_sapiens_vep_110_GRCh38.tar.gz
 ``
 - outdir_cache: if --download_cache = true, downloaded cache file can be saved into this directory for further usage.
-- vep_cache: cache input directory, if the path is settled, use --download_cache = false
-- download_cache: If true, downloads cache as directory
+- vep_cache: cache input directory, the one that contains `homo_sapiens/110_GRCh38`
+- download_cache: If true, downloads cache as directory (only used when vep_cache is not given)
 - vep_cache_version: VEP cache version to use (example: 110)
 - vep_genome : VEP genome to use (example: 'GRCh38')
+
+As in the Roddy SNVCallingWorkflow, VEP (110.1, official Ensembl image `ensemblorg/ensembl-vep:release_110.1`) annotates the raw SNV calls first (`CSQ` in the INFO column); the other annotations are added to that VCF and ANNOVAR runs afterwards if it is selected. After the last confidence annotation the VEP annotation is summarised in the `VEP_TRANSCRIPTS` column:
+
+`GENE@consequence(transcript:gene_part:hgvsc:hgvsp:canonical:biotype:impact:spliceAI:cadd_phred~...)`
+
+`HIGH`/`MODERATE` impact is written as `HM_IMP`. A somatic or germline SNV counts as functional if ANNOVAR calls it nonsynonymous/stopgain/stoploss/splicing or VEP_TRANSCRIPTS has `HM_IMP`, so with VEP only, the functional SNVs come from VEP.
+
+The SpliceAI and CADD plugins are optional; the spliceAI and cadd_phred parts of VEP_TRANSCRIPTS stay empty without them. The plugin modules are in the VEP container (`/plugins`); only the score files are needed:
+
+- vep_spliceai_snv, vep_spliceai_indel : SpliceAI score files (`vcf.gz`, `.tbi` next to them), both or none
+- vep_cadd_snv : CADD SNV score file (`tsv.gz`, `.tbi` next to it)
 
 **4. SNV Reability Options:**
 

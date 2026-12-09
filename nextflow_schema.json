@@ -95,11 +95,12 @@
           "fa_icon": "fas fa-post_processes",
           "description": "Specify extra contig processing"
         },
-        "annotation_tools": {
+        "annotation_tool": {
           "type": "string",
-          "default": "NULL",
+          "default": "annovar",
+          "pattern": "^(annovar|vep)(,(annovar|vep))?$",
           "fa_icon": "fas fa-post_processes",
-          "description": "Choose annovar or vep to perform annotation"
+          "description": "Functional annotation tool: annovar, vep or both (annovar,vep)"
         },
         "report_json": {
           "type": "boolean",
@@ -223,9 +224,9 @@
       }
     },
     "vep_params": {
-      "title": "Annovar options",
+      "title": "VEP options",
       "type": "object",
-      "description": "Options for Annovar",
+      "description": "Options for VEP",
       "default": "",
       "properties": {
         "vep_cache_version": {
@@ -246,6 +247,24 @@
           "default": "null",
           "fa_icon": "fas fa-vep",
           "description": "File path to the VEP cache"
+        },
+        "vep_spliceai_snv": {
+          "type": "string",
+          "format": "file-path",
+          "fa_icon": "fas fa-file",
+          "description": "SpliceAI snv score file (vcf.gz, .tbi next to it). Optional, needs vep_spliceai_indel."
+        },
+        "vep_spliceai_indel": {
+          "type": "string",
+          "format": "file-path",
+          "fa_icon": "fas fa-file",
+          "description": "SpliceAI indel score file (vcf.gz, .tbi next to it). Optional, needs vep_spliceai_snv."
+        },
+        "vep_cadd_snv": {
+          "type": "string",
+          "format": "file-path",
+          "fa_icon": "fas fa-file",
+          "description": "CADD SNV score file (tsv.gz, .tbi next to it). Optional."
         },
         "download_cache": {
           "type": "boolean",
