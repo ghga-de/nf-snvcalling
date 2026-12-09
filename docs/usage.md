@@ -19,7 +19,7 @@ Main Swiches:
 - --runplots: Generate extra rainfall and MAF plots.
 - --runpurest: Run purityReloaded script.
 - --skip_multiqc: Skip MultiQC.
-- --annotation_tool: Select either "annovar" or "vep"
+- --annotation_tool: "annovar", "vep" or both "annovar,vep"
 
 Reference Files:
 
@@ -70,10 +70,21 @@ curl -O https://ftp.ensembl.org/pub/release-110/variation/indexed_vep_cache/homo
 tar xzf homo_sapiens_vep_110_GRCh38.tar.gz
 ``
 - outdir_cache: if --download_cache = true, downloaded cache file can be saved into this directory for further usage.
-- vep_cache: cache input directory, if the path is settled, use --download_cache = false
-- download_cache: If true, downloads cache as directory
+- vep_cache: cache input directory, the one that contains `homo_sapiens/110_GRCh38`
+- download_cache: If true, downloads cache as directory (only used when vep_cache is not given)
 - vep_cache_version: VEP cache version to use (example: 110)
 - vep_genome : VEP genome to use (example: 'GRCh38')
+
+As in the Roddy SNVCallingWorkflow, VEP (110.1, official Ensembl image `ensemblorg/ensembl-vep:release_110.1`) annotates the raw SNV calls first (`CSQ` in the INFO column); the other annotations are added to that VCF and ANNOVAR runs afterwards if it is selected. After the last confidence annotation the VEP annotation is summarised in the `VEP_TRANSCRIPTS` column:
+
+`GENE@consequence(transcript:gene_part:hgvsc:hgvsp:canonical:biotype:impact:spliceAI:cadd_phred~...)`
+
+`HIGH`/`MODERATE` impact is written as `HM_IMP`. A somatic or germline SNV counts as functional if ANNOVAR calls it nonsynonymous/stopgain/stoploss/splicing or VEP_TRANSCRIPTS has `HM_IMP`, so with VEP only, the functional SNVs come from VEP.
+
+The SpliceAI and CADD plugins are optional; the spliceAI and cadd_phred parts of VEP_TRANSCRIPTS stay empty without them. The plugin modules are in the VEP container (`/plugins`); only the score files are needed:
+
+- vep_spliceai_snv, vep_spliceai_indel : SpliceAI score files (`vcf.gz`, `.tbi` next to them), both or none
+- vep_cadd_snv : CADD SNV score file (`tsv.gz`, `.tbi` next to it)
 
 **4. SNV Reability Options:**
 
@@ -291,3 +302,19 @@ We recommend adding the following line to your environment to limit this (typica
 ```console
 NXF_OPTS='-Xms1g -Xmx4g'
 ```
+
+## Pipeline test (nf-test)
+
+`tests/main.nf.test` runs the pipeline on the test BAMs in `testdata/`. It checks the main outputs (the somatic SNVs and their `SEQUENCE_CONTEXT`, the standardised VCF and the merged diagnostics plots) and compares the stable outputs with a snapshot (`tests/main.nf.test.snap`):
+
+- the names of all published files of the sample
+- the md5 of the variant lines of every published VCF (headers are left out, they contain dates and paths)
+
+The annotation sources differ between GitHub Actions (VEP, small test annotation files) and the DKFZ cluster (ANNOVAR, full DKFZ annotation files), so there is one test, and one snapshot, per environment:
+
+```bash
+nf-test test --tag ci --profile test,docker                       # GitHub Actions
+nf-test test --tag dkfz --profile dkfz_cluster_hg38,singularity   # DKFZ cluster
+```
+
+The first run creates the snapshot; commit `tests/main.nf.test.snap`. Later runs fail if a stable output changes. After an intended change, update the snapshot with `--update-snapshot` and commit it with the change. The CI snapshot is uploaded as the `nf-test-snapshot` artifact of each GitHub Actions run.

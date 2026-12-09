@@ -57,14 +57,24 @@ if (params.annotation_tool.contains("annovar")){
     file(params.annovar_path, checkIfExists: true)
 }
 
+if (params.runSNVAnnotation && !(params.annotation_tool ==~ /^(annovar|vep)(,(annovar|vep))?$/)) {
+    error("--annotation_tool must be vep, annovar or annovar,vep (given: ${params.annotation_tool})")
+}
 if (params.annotation_tool.contains("vep")){
     if(!params.vep_cache_version || !params.vep_genome ){
         log.error "Please specify params.vep_cache_version and params.vep_genome to run VEP tool"
         exit 1
     }
-    if (params.download_cache){
-        file(params.vep_cache, checkIfExists: true)   
+}
+// VEP plugin score files (optional); the plugin modules are in the VEP container (/plugins)
+// An empty value on the command line (--vep_cadd_snv "") becomes true in Nextflow: stop with a clear message
+['vep_spliceai_snv', 'vep_spliceai_indel', 'vep_cadd_snv'].each { p ->
+    if (params[p] == true) {
+        error("--${p} needs a file path; to switch it off use --${p} false")
     }
+}
+if ((params.vep_spliceai_snv && !params.vep_spliceai_indel) || (!params.vep_spliceai_snv && params.vep_spliceai_indel)) {
+    error("SpliceAI needs both --vep_spliceai_snv and --vep_spliceai_indel")
 }
 
 
@@ -80,7 +90,13 @@ config         = Channel.fromPath("${projectDir}/assets/config/convertToStdVCF.j
 annodb              = params.annovar_path       ? Channel.fromPath(params.annovar_path + '/humandb/') 
                                                 : Channel.empty()
 // VEP cache
-vep_cache_db        = params.vep_cache          ? Channel.fromPath(params.vep_cache).collect()         : []
+vep_cache_db        = params.vep_cache          ? Channel.fromPath(params.vep_cache, checkIfExists: true).collect()         : []
+vep_spliceai_snv    = params.vep_spliceai_snv   ? Channel.fromPath([params.vep_spliceai_snv, params.vep_spliceai_snv + '.tbi'], checkIfExists: true).collect()
+                                                : Channel.value([[],[]])
+vep_spliceai_indel  = params.vep_spliceai_indel ? Channel.fromPath([params.vep_spliceai_indel, params.vep_spliceai_indel + '.tbi'], checkIfExists: true).collect()
+                                                : Channel.value([[],[]])
+vep_cadd_snv        = params.vep_cadd_snv       ? Channel.fromPath([params.vep_cadd_snv, params.vep_cadd_snv + '.tbi'], checkIfExists: true).collect()
+                                                : Channel.value([[],[]])
 
 // Annotation databases
 kgenome             = params.k_genome           ? Channel.fromPath([params.k_genome,params.k_genome +'.tbi'], checkIfExists: true).collect()
@@ -175,6 +191,8 @@ include { OUTPUT_STANDARD_VCF } from '../subworkflows/local/output_standard_vcf'
 //
 include { MULTIQC                     } from '../modules/nf-core/modules/multiqc/main'
 include { CUSTOM_DUMPSOFTWAREVERSIONS } from '../modules/nf-core/modules/custom/dumpsoftwareversions/main'
+include { BCFTOOLS_STATS as BCFTOOLS_STATS_RAW   } from '../modules/nf-core/modules/bcftools/stats/main'
+include { BCFTOOLS_STATS as BCFTOOLS_STATS_FINAL } from '../modules/nf-core/modules/bcftools/stats/main'
 
 //
 // MODULE: Local Modules
@@ -198,6 +216,8 @@ workflow SNVCALLING {
     ch_versions = Channel.empty()
     ch_logs     = Channel.empty()
     ch_stdvcf   = Channel.empty()
+    ch_final_vcf = Channel.empty()
+    ch_qc_json  = Channel.empty()
     
     // Check mandatory parameters
     if (params.input) { ch_input = file(params.input) } else { exit 1, 'Input samplesheet not specified!' }
@@ -275,7 +295,10 @@ workflow SNVCALLING {
             enchangers, cpgislands, tfbscons, encode_dnase, mirnas_snornas, cosmic, mirbase, mir_targets, cgi_mountains, phastconselem, encode_tfbs, mirnas_sncrnas, 
             chr_prefix,
             annodb,
-            vep_cache_db
+            vep_cache_db,
+            vep_spliceai_snv,
+            vep_spliceai_indel,
+            vep_cadd_snv
         )
         ch_versions = ch_versions.mix(SNV_ANNOTATION.out.versions)
 
@@ -305,6 +328,7 @@ workflow SNVCALLING {
             )
             ch_versions = ch_versions.mix(FILTER_SNVS.out.versions)
             ch_stdvcf  = ch_stdvcf.mix(FILTER_SNVS.out.convert_snvs)
+            ch_qc_json   = FILTER_SNVS.out.qc_json
         }
         else{
             println "Skipping SNV filtering"
@@ -323,7 +347,30 @@ workflow SNVCALLING {
             config
         )
         ch_versions = ch_versions.mix(OUTPUT_STANDARD_VCF.out.versions)
+
+        // final output: the standardised VCF of the somatic high-confidence SNVs
+        ch_final_vcf = OUTPUT_STANDARD_VCF.out.vcf
+            .filter{ meta, vcf -> vcf.name.contains('_somatic_snvs_conf_') }
     }   
+
+    if (!params.skip_multiqc){
+        //
+        // MODULE: BCFTOOLS_STATS (nf-core), for the MultiQC report
+        //
+        // raw calls
+        BCFTOOLS_STATS_RAW(
+            MPILEUP_SNV_CALL.out.vcf_ch,
+            [[],[]], [[],[]], [[],[]], [[],[]], [[],[]]
+        )
+        ch_versions = ch_versions.mix(BCFTOOLS_STATS_RAW.out.versions)
+
+        // final somatic high-confidence SNVs (standardised VCF)
+        BCFTOOLS_STATS_FINAL(
+            ch_final_vcf.map{ meta, vcf -> [meta, vcf, []] },
+            [[],[]], [[],[]], [[],[]], [[],[]], [[],[]]
+        )
+        ch_versions = ch_versions.mix(BCFTOOLS_STATS_FINAL.out.versions)
+    }
 
     CUSTOM_DUMPSOFTWAREVERSIONS (
         ch_versions.unique().collectFile(name: 'collated_versions.yml')
@@ -341,6 +388,15 @@ workflow SNVCALLING {
         ch_multiqc_files = ch_multiqc_files.mix(ch_multiqc_custom_config.collect().ifEmpty([]))
         ch_multiqc_files = ch_multiqc_files.mix(ch_workflow_summary.collectFile(name: 'workflow_summary_mqc.yaml'))
         ch_multiqc_files = ch_multiqc_files.mix(CUSTOM_DUMPSOFTWAREVERSIONS.out.mqc_yml.collect())
+        ch_multiqc_files = ch_multiqc_files.mix(BCFTOOLS_STATS_RAW.out.stats.map{ meta, stats -> stats })
+        ch_multiqc_files = ch_multiqc_files.mix(BCFTOOLS_STATS_FINAL.out.stats.map{ meta, stats -> stats })
+
+        // SNV QC values (<sample>_QC_values.json from JSON_REPORT) as one table, one row per sample
+        ch_multiqc_files = ch_multiqc_files.mix(
+            ch_qc_json
+                .map{ meta, json -> WorkflowSnvcalling.qcValuesRow(meta.id, json) }
+                .collectFile(name: 'snv_qc_mqc.tsv', seed: WorkflowSnvcalling.qcValuesHeader(), newLine: true, sort: true)
+        )
 
         MULTIQC (
             ch_multiqc_files.collect()

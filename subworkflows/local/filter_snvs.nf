@@ -32,6 +32,7 @@ workflow FILTER_SNVS {
     main:
     versions = Channel.empty()
     plots_ch = Channel.empty()
+    qc_json  = Channel.empty()
 
     // rawvcf_ch=meta, vcf, index
     rawvcf_ch  = input_ch.map{ it -> tuple( it[0], it[1], it[2] )}
@@ -105,6 +106,7 @@ workflow FILTER_SNVS {
         )
         versions = versions.mix(JSON_REPORT.out.versions)
         plots_ch = plots_ch.mix(JSON_REPORT.out.plot)
+        qc_json  = JSON_REPORT.out.json
 
         // Exclude Y is false. No gender info is collected. 
         //exy="--excludedChromosomes=chrY", ignoreY=1
@@ -270,5 +272,6 @@ workflow FILTER_SNVS {
     
     emit:
     convert_snvs
+    qc_json         // channel: [val(meta), QC_values.json], for the MultiQC report
     versions
 }

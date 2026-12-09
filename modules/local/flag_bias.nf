@@ -24,6 +24,9 @@ process FLAG_BIAS {
     def args       = task.ext.args ?: ''
     def prefix     = task.ext.prefix ?: "${meta.id}"
     def controlflag = meta.iscontrol == 1 ? "" : "--nocontrol"
+    // VEP annotations (CSQ) are summarised into the VEP_TRANSCRIPTS column after the last
+    // confidence annotation (round 2), as in the Roddy workflow
+    def parse_vep   = (params.annotation_tool.contains("vep") && round.toString() == "2") ? "| parse_VEP_annotations.py" : ""
     def confoptions = ( params.genome ? (params.genome == 'hg38' || params.genome == 'GRCh38') : params.fasta.contains('38')) ? "${params.confidenceoptions} --refgenome GRCh38 ftp://ftp.sanger.ac.uk/pub/cancer/dockstore/human/GRCh38_hla_decoy_ebv/core_ref_GRCh38_hla_decoy_ebv.tar.gz" : "${params.confidenceoptions}"
 
     """
@@ -56,7 +59,7 @@ process FLAG_BIAS {
             --localControl_WGS_maxMAF=$params.crit_localcontrol_maxmaf \\
             --localControl_WES_maxMAF=$params.crit_localcontrol_maxmaf \\
             --1000genome_maxMAF=$params.crit_1kgenomes_maxmaf \\
-            -f ${prefix}.${round}.somaticsnv.vcf > ${prefix}.${round}.flagbias.vcf
+            -f ${prefix}.${round}.somaticsnv.vcf $parse_vep > ${prefix}.${round}.flagbias.vcf
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

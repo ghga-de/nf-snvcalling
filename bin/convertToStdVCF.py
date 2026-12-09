@@ -11,6 +11,7 @@ from __future__ import print_function
 import gzip
 import json
 import os
+import re
 import sys
 import textwrap
 from argparse import ArgumentParser, ArgumentDefaultsHelpFormatter
@@ -70,7 +71,8 @@ def convert_str_to_dict(str_to_convert, pair_separator, key_val_separator):
     
     pairs = str_to_convert.split(pair_separator)
     for pair in pairs:
-        key_val = pair.split(key_val_separator)
+        # split at the first separator only: values may contain it (e.g. VEP CSQ HGVSp "p.Leu2=")
+        key_val = pair.split(key_val_separator, 1)
         # convert the key-value pairs
         if len(key_val) == 2:
             key, value = key_val
@@ -95,8 +97,11 @@ def convert_dict_to_str(dict_to_convert, pair_separator, key_val_separator):
     :return: string that was created from the dictionary
     """
 
+    # VCF 4.2 INFO values may not contain whitespace, semicolons or equals signs; annotations such
+    # as ANNOVAR's "nonsynonymous SNV" become "nonsynonymous_SNV" (#60), and "=" (VEP HGVSp
+    # "p.Leu2=", VEP runs with --no_escape) is written as "%3D", as VEP does by default
     return pair_separator.join(
-        key + key_val_separator + val.replace(";", ",")
+        key + key_val_separator + re.sub(r"\s+", "_", val.replace(";", ",").replace("=", "%3D").strip())
         for (key,val)
         in dict_to_convert.iteritems())
 
@@ -359,6 +364,23 @@ def vcf_has_config(vcf_file):
                 break
     return  has_config_line
             
+def update_csq_description(input_filename, meta_information):
+    """
+    The CSQ fields depend on the VEP options and plugins; take the CSQ description (with its
+    Format) from the input VCF header instead of the fixed one in the config.
+    """
+    if "CSQ" not in meta_information["INFO"]:
+        return
+    with open_maybe_compressed_file(input_filename, 'r') as input_file:
+        for line in input_file:
+            if not line.startswith("##"):
+                break
+            if line.startswith("##INFO=<ID=CSQ,"):
+                match = re.search(r'Description="([^"]*)"', line)
+                if match:
+                    meta_information["INFO"]["CSQ"]["description"] = match.group(1)
+                break
+
 def convert(input_filename, output_filename, sample_id, meta_information, withcontrol, header_file_name):
     """
     Does the actual conversion of one VCF file format into another (here DKFZ -> standard).
@@ -379,6 +401,8 @@ def convert(input_filename, output_filename, sample_id, meta_information, withco
         # determine their index in this file.
         col_indices = infer_vcf_column_indices(input_file)
         keys_used_dict = get_all_used_metadata_keys(col_indices, input_file)
+
+    update_csq_description(input_filename, meta_information)
 
     # pre-define some column indices we'll use a lot below
     FORMAT_col_index = col_indices["FORMAT"]

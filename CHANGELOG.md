@@ -3,6 +3,27 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v2.0.6dev
+
+### `Added`
+
+- VEP annotation as in the Roddy SNVCallingWorkflow: VEP 110.1 (official Ensembl image `ensemblorg/ensembl-vep:release_110.1`, which has the plugins) annotates the raw VCF before the other annotations, `--annotation_tool annovar,vep` runs both, the last confidence annotation adds the `VEP_TRANSCRIPTS` column (`parse_VEP_annotations.py`) and the functional SNVs also use VEP `HIGH`/`MODERATE` impact; SpliceAI and CADD plugins are optional (`--vep_spliceai_snv`, `--vep_spliceai_indel`, `--vep_cadd_snv`); DKFZ profiles: VEP cache `/omics/odcf/reference_data/by-tool/vep`, hg37 runs ANNOVAR and VEP with the Roddy SpliceAI/CADD files and uses the hg19 TP53 test BAMs (hg38: VEP without plugins); the standardised VCF has `VEPTR` and keeps `CSQ` with the Format of the VEP run (values with `=` were dropped, `=` is now written as `%3D`) [#72](https://github.com/ghga-de/nf-snvcalling/issues/72)
+
+## v2.0.5
+
+### `Added`
+
+- MultiQC report shows the SNV QC values (`<sample>_QC_values.json`) as a table and bcftools stats per sample of the raw calls and of the final somatic high-confidence SNVs (standardised VCF) with the nf-core module `bcftools/stats`, stats files in `multiqc/bcftools_stats/`; `report_json` is now on in the test profile [#52](https://github.com/ghga-de/nf-snvcalling/issues/52)
+- nf-test pipeline test (`tests/main.nf.test`) on the test BAMs with snapshots of the stable outputs (published files, variants of every VCF), one for CI and one for the DKFZ cluster; CI runs it instead of a plain `nextflow run` [#42](https://github.com/ghga-de/nf-snvcalling/issues/42)
+
+### `Fixed`
+
+- `snvs_<sample>_somatic_in_dbSNP_conf_<min>_to_10.txt`: with a control, the somatic SNVs are counted by `ANNOTATION_control` as in the original workflow (was `RECLASSIFICATION`, which reclassifies somatic SNVs in dbSNP as `SNP_support_germline`, so almost none were counted in dbSNP, e.g. 3 instead of 7411 for HG008); the file is now published [#70](https://github.com/ghga-de/nf-snvcalling/issues/70)
+- Diagnostics plot shows the dbSNP count also when it is 0, the QC JSON is written and valid, and the THA flag file is only written for affected samples [#62](https://github.com/ghga-de/nf-snvcalling/issues/62)
+- Whitespace in INFO values of the standardised VCF is replaced with `_` (e.g. `EXONICCL=nonsynonymous_SNV`), so GATK/htsjdk can read it [#60](https://github.com/ghga-de/nf-snvcalling/issues/60)
+- Region annotations are kept in the standardised VCF: `MAPABILITY` (`MAP`), `REPEAT_MASKER` (`RMSK`), `DAC_BLACKLIST` (`DACBL`), `DUKE_EXCLUDED` (`DUKE`), `HISEQDEPTH` (`HSDEPTH`) [#59](https://github.com/ghga-de/nf-snvcalling/issues/59)
+- `SEQUENCE_CONTEXT` is no longer shifted to the wrong variant or empty when a variant is at a contig border or on a contig missing from the reference; missing bases are `N` [#45](https://github.com/ghga-de/nf-snvcalling/issues/45)
+
 ## v2.0.4
 
 ### `Added`

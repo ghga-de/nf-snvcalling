@@ -42,7 +42,27 @@ class WorkflowSnvcalling {
         yaml_file_text        += "data: |\n"
         yaml_file_text        += "${summary_section}"
         return yaml_file_text
-    }//
+    }
+
+    //
+    // SNV QC values (<sample>_QC_values.json from JSON_REPORT) as a MultiQC custom content table (snv_qc_mqc.tsv)
+    //
+    private static final List QC_KEYS = ['snvnum', 'snvindbSNP', 'snvInDbsnpRatio', 'synonymousRatio', 'thaScore']
+
+    public static String qcValuesHeader() {
+        return "# id: 'snv_qc'\n" +
+            "# section_name: 'SNV QC values'\n" +
+            "# description: 'Somatic high-confidence SNVs per sample, as in the QC_values.json files (NA: not available)'\n" +
+            "# plot_type: 'table'\n" +
+            "Sample\tSNVs\tSNVs in dbSNP\tRatio in dbSNP\tSynonymous ratio\tTHA score"
+    }
+
+    public static String qcValuesRow(String sample, json) {
+        def values = new groovy.json.JsonSlurper().parse(json.toFile())
+        return ([sample] + QC_KEYS.collect { key -> values[key] == null ? 'NA' : values[key].toString() }).join('\t')
+    }
+
+    //
     // Exit pipeline if incorrect --genome key provided
     //
     private static void genomeExistsError(params, log) {
